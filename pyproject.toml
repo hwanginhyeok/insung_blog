@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "insung"
+version = "0.1.0"
+description = "Local open-source persona toolkit for Korean blog drafts"
+readme = "README.md"
+requires-python = ">=3.9"
+license = {text = "MIT"}
+authors = [{name = "황인혁"}]
+dependencies = []
+
+[project.scripts]
+insung = "insung.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["insung*"]

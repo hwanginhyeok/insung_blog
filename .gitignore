@@ -11,3 +11,5 @@ state/
 output/
 dist/
 .DS_Store
+.insung-*
+insung-test-*
