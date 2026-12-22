@@ -5,6 +5,8 @@ import json
 import sys
 
 from insung import InsungError, __version__
+from insung.bot.ops import collect_items, decide_items, list_items, post_items, status_counts
+from insung.bot.queue import resolve_state
 from insung.persona import (
     SAMPLE,
     atomic_write_text,
@@ -21,7 +23,7 @@ from insung.tools import comment_draft, reply_draft, write_draft
 class Parser(argparse.ArgumentParser):
     def error(self, message):
         print(
-            "사용법: python3 -m insung <명령> ...  (persona, write, comment, reply)",
+            "사용법: python3 -m insung <명령> ...  (persona, write, comment, reply, bot)",
             file=sys.stderr,
         )
         print("인자가 잘못되었습니다: %s" % message, file=sys.stderr)
@@ -115,6 +117,136 @@ def cmd_reply(args):
     return _emit(payload, args.json, args.out)
 
 
+def _json_line(payload):
+    sys.stdout.write(json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n")
+
+
+def _snippet(text):
+    flat = " ".join((text or "").split())
+    if len(flat) <= 40:
+        return flat
+    return flat[:40] + "…"
+
+
+def _state(args):
+    return resolve_state(args.state)
+
+
+def cmd_bot_collect(args):
+    result = collect_items(
+        args.persona,
+        args.posts,
+        kind=args.kind,
+        dry_run=args.dry_run,
+        state=_state(args),
+    )
+    if args.json:
+        _json_line(
+            {
+                "kind": result["kind"],
+                "created": result["created"],
+                "duplicates": result["duplicates"],
+                "total": result["total"],
+            }
+        )
+        return 0
+    if args.dry_run:
+        print("dry-run: 네트워크 호출 없이 만든 예시입니다.", file=sys.stderr)
+    print(
+        "새 초안 %d건 저장 · 중복 %d건 건너뜀 · %s"
+        % (len(result["created"]), result["duplicates"], _state(args))
+    )
+    return 0
+
+
+def cmd_bot_list(args):
+    rows = list_items(_state(args), args.status)
+    if args.json:
+        _json_line(rows)
+        return 0
+    for row in rows:
+        title = row["target_title"] or "제목 없음"
+        print(
+            "#%s [%s] %s · %s · %s"
+            % (row["id"], row["status"], row["kind"], title, _snippet(row["draft"]))
+        )
+    return 0
+
+
+def _cmd_bot_decide(args, new_status, verb):
+    result = decide_items(_state(args), args.ids, new_status)
+    if new_status == "approved":
+        for item_id in result["skipped"]:
+            print("#%s 이미 승인되어 건너뜁니다." % item_id)
+    print("%s %d건 · 건너뜀 %d건" % (verb, len(result["updated"]), len(result["skipped"])))
+    return 0
+
+
+def cmd_bot_approve(args):
+    return _cmd_bot_decide(args, "approved", "승인")
+
+
+def cmd_bot_reject(args):
+    return _cmd_bot_decide(args, "rejected", "거절")
+
+
+def cmd_bot_post(args):
+    result = post_items(
+        _state(args),
+        args.adapter,
+        limit=args.limit,
+        dry_run=args.dry_run,
+        per_hour=args.per_hour,
+        per_day=args.per_day,
+        cdp_url=args.cdp_url,
+    )
+    if args.json:
+        _json_line(
+            {
+                "posted": result["posted"],
+                "failed": result["failed"],
+                "skipped_limit": result["skipped_limit"],
+                "dry_run": result["dry_run"],
+                "items": result["items"],
+            }
+        )
+    else:
+        if result["dry_run"]:
+            print("dry-run: 대기열은 바꾸지 않았습니다.", file=sys.stderr)
+        for item in result["detail"]:
+            print("#%s %s → %s" % (item["id"], item["kind"], item["target_url"]))
+        if result["limit_message"]:
+            print(result["limit_message"])
+        if not result["dry_run"]:
+            print("게시 %d건 · 실패 %d건" % (result["posted"], result["failed"]))
+    if result["limit_message"] and args.json:
+        print(result["limit_message"], file=sys.stderr)
+    for item in result["detail"]:
+        if item["status"] == "failed":
+            print(item["result"], file=sys.stderr)
+    return 0
+
+
+def cmd_bot_status(args):
+    data = status_counts(_state(args))
+    if args.json:
+        _json_line(data)
+        return 0
+    print(
+        "대기 %d건 (제안 %d · 승인 %d · 거절 %d · 게시 %d · 실패 %d · 건너뜀 %d)"
+        % (
+            data["queued"],
+            data["proposed"],
+            data["approved"],
+            data["rejected"],
+            data["posted"],
+            data["failed"],
+            data["skipped"],
+        )
+    )
+    return 0
+
+
 def build_parser():
     parser = Parser(
         prog="insung",
@@ -174,6 +306,61 @@ def build_parser():
     reply.add_argument("--dry-run", action="store_true")
     reply.add_argument("--json", action="store_true")
     reply.set_defaults(func=cmd_reply)
+
+    bot = sub.add_parser("bot", help="승인 대기열")
+    bot_sub = bot.add_subparsers(dest="bot_command", required=True, parser_class=Parser)
+
+    def add_state(parser):
+        parser.add_argument("--state", help="상태 디렉터리")
+
+    collect = bot_sub.add_parser("collect", help="초안을 대기열에 넣기")
+    collect.add_argument("--persona", required=True, help="페르소나 JSON")
+    collect.add_argument("--posts", required=True, help="글 또는 댓글 목록 JSON")
+    collect.add_argument("--kind", default="comment", help="comment 또는 reply")
+    collect.add_argument("--dry-run", action="store_true", help="네트워크 없이 예시 초안")
+    add_state(collect)
+    collect.add_argument("--json", action="store_true", help="JSON으로 출력")
+    collect.set_defaults(func=cmd_bot_collect)
+
+    listing = bot_sub.add_parser("list", help="대기열 보기")
+    listing.add_argument(
+        "--status",
+        default="open",
+        help="proposed, approved, rejected, posted, failed, skipped, open, all",
+    )
+    add_state(listing)
+    listing.add_argument("--json", action="store_true", help="JSON으로 출력")
+    listing.set_defaults(func=cmd_bot_list)
+
+    approve = bot_sub.add_parser("approve", help="제안 항목 승인")
+    approve.add_argument("ids", nargs="+", type=int, help="항목 번호")
+    add_state(approve)
+    approve.set_defaults(func=cmd_bot_approve)
+
+    reject = bot_sub.add_parser("reject", help="제안 항목 거절")
+    reject.add_argument("ids", nargs="+", type=int, help="항목 번호")
+    add_state(reject)
+    reject.set_defaults(func=cmd_bot_reject)
+
+    post = bot_sub.add_parser("post", help="승인한 항목 게시")
+    post.add_argument("--adapter", required=True, help="mock 또는 browser")
+    post.add_argument("--limit", type=int, help="이번에 볼 최대 건수")
+    add_state(post)
+    post.add_argument("--dry-run", action="store_true", help="대기열을 바꾸지 않고 예정만 출력")
+    post.add_argument("--per-hour", type=int, default=5, help="시간당 게시 상한")
+    post.add_argument("--per-day", type=int, default=10, help="하루 게시 상한")
+    post.add_argument(
+        "--cdp-url",
+        default="http://127.0.0.1:9222",
+        help="이미 실행 중인 크롬 CDP 주소",
+    )
+    post.add_argument("--json", action="store_true", help="JSON으로 출력")
+    post.set_defaults(func=cmd_bot_post)
+
+    status = bot_sub.add_parser("status", help="상태별 개수")
+    add_state(status)
+    status.add_argument("--json", action="store_true", help="JSON으로 출력")
+    status.set_defaults(func=cmd_bot_status)
     return parser
 
 

@@ -1,11 +1,11 @@
 ---
 name: insung
-description: Draft Korean blog posts, comments, and replies from a local persona file. Use when the user wants an insung persona, a blog draft, a comment, or a reply.
+description: Draft Korean blog posts, comments, and replies from a local persona file, and queue bot drafts for a person to approve. Use when the user wants an insung persona, a blog draft, a comment, a reply, or the approval queue.
 ---
 
 # insung
 
-Local CLI for a persona JSON file and Korean drafts. Run it from the repo root with `python3 -m insung`, or as `insung` after install. Do not post or comment on a live site. The CLI only prints a draft.
+Local CLI for a persona JSON file and Korean drafts. Run it from the repo root with `python3 -m insung`, or as `insung` after install. Draft commands only print text. Do not post to a live site unless the user explicitly approves `bot approve` and `bot post`.
 
 Use `--dry-run` until a real model call is asked for. Dry-run does not open a connection and does not read `INSUNG_API_KEY`.
 
@@ -21,6 +21,18 @@ python3 -m insung reply --persona persona.json --comment "방문 댓글" --dry-r
 ```
 
 `persona export persona.json` prints the writing system prompt.
+
+## Bot queue
+
+A person reviews every draft. You may `bot collect`, `bot list`, and `bot status`, and you may pass `--dry-run`. Do not run `bot approve` or `bot post` unless the user explicitly approves that exact action in the conversation. Never post to a live site on your own. Demonstrate posting with `--adapter mock`. `--adapter browser` needs the user to start their own Chrome with `--remote-debugging-port=9222` and to log in to Naver there. Do not type a password. Do not approve a batch the user has not looked at.
+
+```bash
+python3 -m insung bot collect --persona persona.json --posts examples/sample-posts.json --dry-run --state state
+python3 -m insung bot list --state state
+python3 -m insung bot status --state state --json
+```
+
+Browser reply posting is not implemented. Approved replies are pasted by the user. Mock records both comments and replies.
 
 ## JSON
 

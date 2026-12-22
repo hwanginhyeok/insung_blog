@@ -12,6 +12,9 @@ license = {text = "MIT"}
 authors = [{name = "황인혁"}]
 dependencies = []
 
+[project.optional-dependencies]
+browser = ["playwright"]
+
 [project.scripts]
 insung = "insung.cli:main"
 

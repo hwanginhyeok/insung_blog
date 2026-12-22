@@ -51,7 +51,35 @@ python3 -m insung write --persona persona.json --topic "주말 서울 카페" --
 
 ## 에이전트
 
-`skills/insung/SKILL.md`를 Claude Code, Codex, OpenCode의 스킬 경로에 복사합니다. 초안은 `--json`으로 받고, 모델 호출 전에는 `--dry-run`을 씁니다.
+`skills/insung/SKILL.md`를 Claude Code, Codex, OpenCode의 스킬 경로에 복사합니다. 초안은 `--json`으로 받고, 모델 호출 전에는 `--dry-run`을 씁니다. 봇은 사람이 승인한 뒤에만 `approve`와 `post`를 실행합니다.
+
+## 봇 (승인 대기열)
+
+이웃 글에는 댓글 초안을, 방문 댓글에는 답글 초안을 만들어 로컬 대기열에 넣습니다. 자동 승인은 없습니다. 사람이 `approve`한 항목만 `post`합니다.
+
+```bash
+python3 -m insung persona sample --out persona.json
+python3 -m insung bot collect --persona persona.json --posts examples/sample-posts.json --dry-run --state state
+python3 -m insung bot list --state state
+python3 -m insung bot approve 1 --state state
+python3 -m insung bot post --adapter mock --dry-run --state state
+python3 -m insung bot post --adapter mock --state state
+python3 -m insung bot status --state state
+```
+
+답글 초안은 `--kind reply`와 `examples/sample-comments.json`을 씁니다.
+
+```bash
+python3 -m insung bot collect --persona persona.json --posts examples/sample-comments.json --kind reply --dry-run --state state
+```
+
+상태 디렉터리는 `--state`, 없으면 `INSUNG_STATE_DIR`, 없으면 `~/.insung` 입니다. 대기열은 `queue.sqlite3`이고, 실제 게시 기록은 `ledger.jsonl`에 한 줄씩 붙습니다. 없는 대기열을 읽기만 하면 파일을 만들지 않습니다.
+
+한 번에 최대 50건입니다. 게시는 기본으로 시간당 5건, 하루 10건입니다. 한도를 넘기면 나머지는 승인 상태로 남고, 프로그램은 종료 코드 0으로 끝납니다. `--dry-run` 수집은 모델을 부르지 않습니다. `--dry-run` 게시는 대기열과 기록을 바꾸지 않습니다.
+
+`mock`은 사이트에 올리지 않고 기록만 남깁니다. `browser`는 이미 켜 둔 내 크롬에 CDP로 붙습니다 (`--cdp-url`, 기본 `http://127.0.0.1:9222`). 크롬은 `--remote-debugging-port=9222`로 실행하고, 네이버는 그 창에서 직접 로그인합니다. 비밀번호와 쿠키 파일은 읽지 않습니다. 선택 설치는 `pip install "insung[browser]"` 입니다.
+
+브라우저 답글 게시는 아직 없습니다. 승인된 답글은 직접 붙여넣습니다. `mock`은 댓글과 답글을 모두 기록합니다. 브라우저 어댑터는 이 버전에서 실험적이며, 실제 네이버 화면으로 검증하지 않았습니다.
 
 ## 프라이버시
 
@@ -59,7 +87,7 @@ python3 -m insung write --persona persona.json --topic "주말 서울 카페" --
 
 ## 책임 고지
 
-본인 계정에만 쓰세요. 네이버 약관은 자동 게시·댓글 매크로를 금지합니다. 사람이 초안을 확인한 뒤에만 올리고, 횟수는 적게, 대량으로 하지 마세요. 이 도구는 비밀번호를 저장하지 않습니다. 승인 대기열 봇은 다음 버전에서 이 패키지 위에 올립니다.
+본인 계정에만 쓰세요. 네이버 약관은 자동 게시·댓글 매크로를 금지합니다. 사람이 초안을 확인한 뒤에만 올리고, 횟수는 적게, 대량으로 하지 마세요. 이 도구는 비밀번호를 저장하지 않습니다. 승인 대기열은 이 버전에 있습니다. 수집과 초안은 자동으로 할 수 있지만, 승인과 게시는 사람이 합니다. 브라우저 게시는 실험 기능입니다.
 
 ## 라이선스
 
