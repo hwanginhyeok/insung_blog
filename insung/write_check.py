@@ -84,7 +84,7 @@ def check_draft(
     memo="",
     topic="",
     persona=None,
-    min_chars=300,
+    min_chars=100,
     max_chars=5000,
 ):
     text = text or ""

@@ -9,8 +9,9 @@ from pathlib import Path
 from insung import InsungError
 from insung import prompts
 
-_WRITE_STRUCTURE_DROP_RE = re.compile(
-    r"\[[^\]]*\]|<[^>]+>|사진|QUOTE|H[234]|MAP|스티커|표지|인용구|소제목|별점|평점",
+_WRITE_MARKER_DROP_RE = re.compile(
+    r"\[[^\]]*\]|<[^>]+>|사진|QUOTE|H[234]|MAP|스티커|표지|인용구|소제목"
+    r"|별점|평점|만점|점수|⭐|\d+\s*점|\d+\s*/\s*5|N\s*(?:점|/\s*5)",
     re.IGNORECASE,
 )
 
@@ -312,17 +313,25 @@ def learn_persona(paths, name=None, dry_run=False, base=None, model=None, transp
     return data
 
 
-def fold(persona, categories, sanitize_structure=False):
+def _drop_for_write(item):
+    category = item["category"]
+    value = item["value"]
+    if category in ("structure", "ending", "custom") and _WRITE_MARKER_DROP_RE.search(value):
+        return True
+    if category in ("structure", "custom") and any(
+        stem in value for stem in prompts.TASTE_STEMS
+    ):
+        return True
+    return False
+
+
+def fold(persona, categories, sanitize_write=False):
     buckets = {}
     for index, item in enumerate(persona["items"]):
         category = item["category"]
         if category not in categories:
             continue
-        if (
-            sanitize_structure
-            and category == "structure"
-            and _WRITE_STRUCTURE_DROP_RE.search(item["value"])
-        ):
+        if sanitize_write and _drop_for_write(item):
             continue
         buckets.setdefault(category, []).append((index, item))
     lines = []
@@ -341,7 +350,7 @@ def prompt_for(persona, purpose):
     persona = validate(persona)
     if purpose == "write":
         return prompts.writing_system(
-            fold(persona, WRITE_CATEGORIES, sanitize_structure=True)
+            fold(persona, WRITE_CATEGORIES, sanitize_write=True)
         )
     if purpose == "comment":
         return prompts.comment_system(fold(persona, COMMENT_CATEGORIES))

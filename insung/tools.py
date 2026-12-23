@@ -54,7 +54,7 @@ def write_draft(
     base=None,
     model=None,
     temperature=None,
-    min_chars=300,
+    min_chars=100,
     max_chars=5000,
     retries=1,
     transport=None,

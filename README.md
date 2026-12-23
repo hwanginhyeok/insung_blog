@@ -33,7 +33,7 @@ python3 -m insung persona learn --from a.md b.md --name "내 페르소나" --out
 
 페르소나 항목 분류는 `voice`, `emoji`, `structure`, `ending`, `forbidden`, `custom`, `formatting` 입니다. 글 프롬프트에는 `formatting`을 넣지 않고, 댓글·답글에는 `voice`, `emoji`, `ending`, `forbidden`, `custom`만 넣습니다. 댓글·답글에는 닉네임·3인칭 호칭·자기소개를 넣지 않습니다.
 
-글 프롬프트를 만들 때는 `structure` 항목 중 `[사진]`, `[QUOTE]`, `[H2]` 같은 태그나 HTML 태그, `사진·QUOTE·H2·MAP·스티커·표지·인용구·소제목`, `별점·평점` 템플릿을 가리키는 항목을 뺍니다. 나머지 `structure`, `voice`, `emoji`, `ending`, `forbidden`, `custom`은 유지합니다. 페르소나는 문체(말투·리듬·이모지 빈도·금지 항목·톤)에만 쓰고, 페르소나의 예시 문장이나 의견을 내용으로 옮기지 않으며 페르소나 이름도 글에 쓰지 않습니다. 페르소나 학습 프롬프트도 편집용 태그와 별점 템플릿을 항목으로 뽑지 말라고 지시합니다.
+글 프롬프트를 만들 때는 `structure`, `ending`, `custom` 항목 중 `[사진]`, `[QUOTE]`, `[H2]` 같은 태그나 HTML 태그, `사진·QUOTE·H2·MAP·스티커·표지·인용구·소제목` 같은 구성 표시나 `별점·평점·만점·점수·⭐·N점·N/5` 같은 평가 템플릿을 가리키는 항목을 뺍니다. `structure`, `custom` 항목에 식감·맛 표현(`TASTE_STEMS`, 예: 식감·쫄깃·바삭)이 들어 있으면 그것도 뺍니다. 나머지 `voice`, `emoji`, 보통의 `ending`, `forbidden`, `custom` 항목은 유지합니다. 댓글·답글 프롬프트는 바뀌지 않습니다. 페르소나는 문체(말투·리듬·이모지 빈도·금지 항목·톤)에만 쓰고, 페르소나의 예시 문장이나 의견을 내용으로 옮기지 않으며 페르소나 이름도 글에 쓰지 않습니다. 페르소나 학습 프롬프트도 편집용 태그와 별점 템플릿을 항목으로 뽑지 말라고 지시합니다.
 
 ## 글 초안 규칙 (v0.2)
 
@@ -44,7 +44,7 @@ python3 -m insung persona learn --from a.md b.md --name "내 페르소나" --out
 - 주제와 메모만이 사실의 출처입니다. 메모에 없는 맛·식감·온도·양·평·추천·별점·숫자·날짜·이름·메뉴·분위기·동행·날씨·사건을 만들지 않습니다.
 - 메모에 없는 별점·평점·`⭐`·`N점`·`N/5`를 만들지 않습니다. 추천·과장·후기 사이트식 상투구(예: `입안 가득`, `신의 한 수`, `강력 추천`, `인생`, `최고`, `완벽`, `힙플`, `대박`)와 금지 감각 표현(예: `쫄깃`, `바삭`, `부드러`, `육즙`)은 메모에 그대로 있지 않으면 쓰지 않습니다. 메모의 날것 표현(예: `오쥐?`, `ㅎㅎ`)은 바꾸지 않고 그대로 둡니다.
 - 제목은 5~50자이고 이모지와 낚시성·과장 표현을 쓰지 않으며, 메모·주제에 없는 주장을 하지 않습니다.
-- 본문은 1,500~2,500자를 목표로 합니다. 메모가 얇으면 사실대로 짧게 쓰고, 분량을 늘리려고 같은 말을 반복하거나 군더더기를 넣지 않습니다. 검사는 기본 300~5,000자를 통과 범위로 봅니다.
+- 본문은 1,500~2,500자를 목표로 합니다. 메모가 얇으면 사실대로 짧게 쓰고, 분량을 늘리려고 같은 말을 반복하거나 군더더기를 넣지 않습니다. 검사는 기본 100~5,000자를 통과 범위로 봅니다.
 - 문단은 2~4문장, 사람이 쓴 블로그 문체로 씁니다. 메타 설명(이 글은 ...)과 한 줄 목록 나열은 쓰지 않습니다. 이모지는 페르소나 규칙에 따라 조금만 씁니다.
 - 페르소나는 문체에만 쓰고, 페르소나 이름은 글에 쓰지 않습니다.
 
@@ -52,7 +52,7 @@ python3 -m insung persona learn --from a.md b.md --name "내 페르소나" --out
 
 검사 결과는 `{"ok", "errors", "warnings", "metrics"}`입니다. `metrics`는 `chars`(제목 줄·마크다운 제목 줄·해시태그만 있는 줄을 뺀 본문 글자 수, 공백 포함), `title_chars`(제목 글자 수), `paragraphs`(본문 문단 수)입니다.
 
-오류 이름은 `title_missing`, `title_too_short`, `title_too_long`, `title_emoji`, `placeholder:<토큰>`, `template_line:<줄>`, `banned_phrase:<표현>`, `taste_not_in_memo:<어간>`, `number_not_in_memo:<숫자>`, `rating_not_in_memo`, `persona_name:<이름>`, `too_short:210<300`, `too_long:5200>5000` 입니다.
+오류 이름은 `title_missing`, `title_too_short`, `title_too_long`, `title_emoji`, `placeholder:<토큰>`, `template_line:<줄>`, `banned_phrase:<표현>`, `taste_not_in_memo:<어간>`, `number_not_in_memo:<숫자>`, `rating_not_in_memo`, `persona_name:<이름>`, `too_short:80<100`, `too_long:5200>5000` 입니다.
 
 경고는 오류가 아니며 통과를 막지 않습니다: `short_of_goal:1050<1500`, `over_goal:2600>2500`, `one_paragraph`, `emoji_many`, `ending_mixed`(페르소나 맺음이 `~요`인데 `-다` 문장이 섞임), 그리고 dry-run의 `dry_run`.
 
@@ -68,7 +68,7 @@ python3 -m insung write --persona persona.json --topic "주말 서울 카페" --
 ```
 
 - `--memo-file PATH`: UTF-8 메모 파일을 읽습니다. `--memo`와 함께 쓰면 종료 코드 2입니다.
-- `--min-chars N`(기본 300), `--max-chars N`(기본 5000): 검사 통과 범위입니다. `min_chars`는 1 이상, `max_chars`는 `min_chars` 이상이어야 합니다.
+- `--min-chars N`(기본 100), `--max-chars N`(기본 5000): 검사 통과 범위입니다. `min_chars`는 1 이상, `max_chars`는 `min_chars` 이상이어야 합니다.
 - `--retries N`(기본 1, 0~3): 검사 오류가 있을 때 같은 시스템 프롬프트와 메모, 오류 목록을 담은 수정 지시를 다시 보내 최대 `1 + N`번 호출합니다. 계속 오류가 남으면 `초안 검사 실패: ...` 한 줄을 stderr에 쓰고 종료 코드 2로 끝납니다. 이때 `--out` 파일은 쓰지 않습니다.
 - `--provider-base`, `--model`, `--temperature`: 이 호출에만 환경 변수를 덮어씁니다.
 - 사람용 출력은 초안을 stdout에 쓰고, 경고는 stderr에 `검사 경고: <warning>` 줄로 씁니다. `--json`은 `check` 객체를 함께 출력합니다.

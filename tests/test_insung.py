@@ -49,6 +49,15 @@ GOOD_DRAFT = (
     "다음에는 더 오래 앉아 있고 싶습니다."
 )
 
+BRIEF_DRAFT = (
+    "# 작은 동네 카페\n\n"
+    "비 오는 날 작은 카페에 갔습니다. 창가 자리에 앉아 밖을 바라보았습니다. "
+    "길 위로 빗방울이 떨어지는 모습이 오래 눈에 남았습니다. "
+    "종이컵을 두 손으로 감싸고 앉아 있으니 시간이 천천히 흘렀습니다.\n\n"
+    "한 시간쯤 지나니 빗줄기가 가늘어졌습니다. 노트를 펼쳐 그날 본 장면을 적었습니다. "
+    "집에 돌아오는 길에 다시 오고 싶다는 생각이 들었습니다."
+)
+
 BAD_DRAFT = (
     "# 비 오는 날\n\n"
     "입안 가득 쫄깃한 면을 먹었습니다. 별점 5점을 줍니다. (메모에 정보 없음)\n\n"
@@ -326,6 +335,60 @@ class PersonaTests(unittest.TestCase):
         learned = learn_system()
         self.assertIn("사진", learned)
         self.assertIn("별점", learned)
+
+    def test_write_prompt_drops_ending_custom_layout_rating_taste(self):
+        persona = validate(
+            {
+                "version": 1,
+                "name": "t",
+                "language": "ko",
+                "items": [
+                    {"category": "voice", "value": "VOICE_KEEP", "priority": 1},
+                    {"category": "emoji", "value": "EMOJI_KEEP", "priority": 0},
+                    {"category": "ending", "value": "ENDING_KEEP ~요로 맺는다", "priority": 1},
+                    {
+                        "category": "ending",
+                        "value": "ENDING_RATING_DROP 마지막에 맛 별점(5점 만점) 요약",
+                        "priority": 0,
+                    },
+                    {"category": "ending", "value": "ENDING_TAG_DROP [표지] 붙이기", "priority": 0},
+                    {"category": "custom", "value": "CUSTOM_KEEP 독자에게 편하게", "priority": 0},
+                    {
+                        "category": "custom",
+                        "value": "CUSTOM_TASTE_DROP 식감(쫄깃함, 바삭함) 구체적으로",
+                        "priority": 0,
+                    },
+                    {"category": "custom", "value": "CUSTOM_RATING_DROP ⭐ 점수 표시", "priority": 0},
+                    {"category": "structure", "value": "STRUCTURE_TAG_DROP [사진] 넣기", "priority": 0},
+                    {"category": "structure", "value": "STRUCTURE_TASTE_DROP 쫄깃함 묘사", "priority": 0},
+                    {"category": "structure", "value": "STRUCTURE_KEEP 짧은 도입", "priority": 0},
+                ],
+            }
+        )
+        writing = prompt_for(persona, "write")
+        for marker in (
+            "ENDING_RATING_DROP",
+            "ENDING_TAG_DROP",
+            "CUSTOM_TASTE_DROP",
+            "CUSTOM_RATING_DROP",
+            "STRUCTURE_TAG_DROP",
+            "STRUCTURE_TASTE_DROP",
+        ):
+            self.assertNotIn(marker, writing)
+        for marker in (
+            "VOICE_KEEP",
+            "EMOJI_KEEP",
+            "ENDING_KEEP",
+            "CUSTOM_KEEP",
+            "STRUCTURE_KEEP",
+        ):
+            self.assertIn(marker, writing)
+        self.assertNotIn("메모에 정보 없음", writing)
+        for purpose in ("comment", "reply"):
+            text = prompt_for(persona, purpose)
+            for marker in ("ENDING_RATING_DROP", "CUSTOM_TASTE_DROP", "CUSTOM_RATING_DROP"):
+                self.assertIn(marker, text)
+            self.assertNotIn("STRUCTURE_KEEP", text)
 
 
 class LearnTests(unittest.TestCase):
@@ -671,8 +734,35 @@ class ToolTests(unittest.TestCase):
         metrics = payload["check"]["metrics"]
         self.assertEqual(metrics["title_chars"], len("비 오는 날"))
         self.assertEqual(metrics["paragraphs"], 2)
-        self.assertGreaterEqual(metrics["chars"], 300)
+        self.assertGreaterEqual(metrics["chars"], 100)
         self.assertEqual(len(stub.server.bodies), 1)
+
+    def test_write_default_min_chars_accepts_brief_draft(self):
+        stub = Stub("none", sequence=[BRIEF_DRAFT])
+        self.addCleanup(stub.close)
+        with env(INSUNG_API_KEY=None, INSUNG_MODEL=None, INSUNG_API_BASE=None):
+            code, out, err = run(
+                [
+                    "write",
+                    "--persona",
+                    str(self.persona),
+                    "--topic",
+                    "카페",
+                    "--memo",
+                    "비 오는 날 창가 자리",
+                    "--provider-base",
+                    stub.base,
+                    "--model",
+                    "demo",
+                    "--retries",
+                    "0",
+                    "--json",
+                ]
+            )
+        self.assertEqual(code, 0, err)
+        payload = json.loads(out)
+        self.assertTrue(payload["check"]["ok"], payload["check"]["errors"])
+        self.assertLess(payload["check"]["metrics"]["chars"], 300)
 
     def test_write_memo_file_reaches_prompt(self):
         memo_file = self.directory / "memo.txt"
@@ -1141,6 +1231,15 @@ class WriteCheckTests(unittest.TestCase):
         self.assertTrue(any(e.startswith("too_long:") for e in long["errors"]))
         self.assertIn("over_goal", " ".join(long["warnings"]))
 
+    def test_default_min_chars_passes_brief_draft_and_fails_under_100(self):
+        brief = check_draft(BRIEF_DRAFT, memo="비 오는 날 창가 자리")
+        self.assertTrue(brief["ok"], brief["errors"])
+        self.assertGreaterEqual(brief["metrics"]["chars"], 150)
+        self.assertLess(brief["metrics"]["chars"], 300)
+        short = check_draft("# 좋은 제목입니다\n\n짧습니다.")
+        self.assertFalse(short["ok"])
+        self.assertTrue(any(e.startswith("too_short:") and e.endswith("<100") for e in short["errors"]))
+
     def test_warnings(self):
         one = check_draft("# 좋은 제목입니다\n\n한 문단만 있습니다.", min_chars=1)
         self.assertIn("one_paragraph", one["warnings"])
@@ -1197,7 +1296,7 @@ class CheckCliTests(unittest.TestCase):
         self.assertEqual(set(data), {"ok", "errors", "warnings", "metrics"})
         self.assertIs(data["ok"], True)
         self.assertEqual(data["errors"], [])
-        self.assertGreaterEqual(data["metrics"]["chars"], 300)
+        self.assertGreaterEqual(data["metrics"]["chars"], 100)
 
     def test_check_errors_exit_1(self):
         code, out, err = run(["check", "--text", str(self.bad), "--topic", "카페"])
