@@ -18,12 +18,13 @@ from insung.persona import (
     read_utf8,
 )
 from insung.tools import comment_draft, reply_draft, write_draft
+from insung.write_check import check_draft
 
 
 class Parser(argparse.ArgumentParser):
     def error(self, message):
         print(
-            "사용법: python3 -m insung <명령> ...  (persona, write, comment, reply, bot)",
+            "사용법: python3 -m insung <명령> ...  (persona, write, check, comment, reply, bot)",
             file=sys.stderr,
         )
         print("인자가 잘못되었습니다: %s" % message, file=sys.stderr)
@@ -102,8 +103,60 @@ def cmd_learn(args):
 
 
 def cmd_write(args):
-    payload = write_draft(load(args.persona), args.topic, args.memo or "", dry_run=args.dry_run)
+    memo = args.memo or ""
+    if args.memo_file:
+        memo = read_utf8(args.memo_file, kind="메모")
+    payload = write_draft(
+        load(args.persona),
+        args.topic,
+        memo,
+        dry_run=args.dry_run,
+        base=args.provider_base,
+        model=args.model,
+        temperature=args.temperature,
+        min_chars=args.min_chars,
+        max_chars=args.max_chars,
+        retries=args.retries,
+    )
+    if not args.json:
+        for warning in payload.get("check", {}).get("warnings", []):
+            if warning != "dry_run":
+                print("검사 경고: %s" % warning, file=sys.stderr)
     return _emit(payload, args.json, args.out)
+
+
+def cmd_check(args):
+    if args.min_chars < 1:
+        raise InsungError("min_chars는 1 이상의 정수여야 합니다.")
+    if args.max_chars < args.min_chars:
+        raise InsungError("max_chars는 min_chars 이상의 정수여야 합니다.")
+    text = read_utf8(args.text, kind="글")
+    memo = args.memo or ""
+    if args.memo_file:
+        memo = read_utf8(args.memo_file, kind="메모")
+    persona = load(args.persona) if args.persona else None
+    result = check_draft(
+        text,
+        memo=memo,
+        topic=args.topic or "",
+        persona=persona,
+        min_chars=args.min_chars,
+        max_chars=args.max_chars,
+    )
+    if args.json:
+        _json_line(result)
+    else:
+        print("통과" if result["ok"] else "검사 실패")
+        for error in result["errors"]:
+            print("오류: %s" % error)
+        for warning in result["warnings"]:
+            print("경고: %s" % warning)
+        metrics = result["metrics"]
+        print(
+            "본문 %d자 · 제목 %d자 · 문단 %d개"
+            % (metrics["chars"], metrics["title_chars"], metrics["paragraphs"])
+        )
+    return 0 if result["ok"] else 1
 
 
 def cmd_comment(args):
@@ -284,11 +337,31 @@ def build_parser():
     write = sub.add_parser("write", help="글 초안")
     write.add_argument("--persona", required=True)
     write.add_argument("--topic", required=True)
-    write.add_argument("--memo", default="")
+    memo_group = write.add_mutually_exclusive_group()
+    memo_group.add_argument("--memo", default="")
+    memo_group.add_argument("--memo-file", help="메모 파일 경로 (UTF-8)")
+    write.add_argument("--min-chars", type=int, default=300)
+    write.add_argument("--max-chars", type=int, default=5000)
+    write.add_argument("--retries", type=int, default=1)
+    write.add_argument("--provider-base", help="이 호출에만 쓸 OpenAI 호환 API 루트")
+    write.add_argument("--model", help="이 호출에만 쓸 모델 이름")
+    write.add_argument("--temperature", type=float, help="이 호출에만 쓸 temperature")
     write.add_argument("--out")
     write.add_argument("--dry-run", action="store_true")
     write.add_argument("--json", action="store_true")
     write.set_defaults(func=cmd_write)
+
+    check = sub.add_parser("check", help="초안 검사")
+    check.add_argument("--text", required=True, help="검사할 글 파일")
+    check_memo = check.add_mutually_exclusive_group()
+    check_memo.add_argument("--memo", default="")
+    check_memo.add_argument("--memo-file", help="메모 파일 경로 (UTF-8)")
+    check.add_argument("--topic", default="")
+    check.add_argument("--persona", help="페르소나 JSON 파일")
+    check.add_argument("--min-chars", type=int, default=300)
+    check.add_argument("--max-chars", type=int, default=5000)
+    check.add_argument("--json", action="store_true")
+    check.set_defaults(func=cmd_check)
 
     comment = sub.add_parser("comment", help="댓글 초안")
     comment.add_argument("--persona", required=True)

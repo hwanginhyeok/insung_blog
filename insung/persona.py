@@ -2,11 +2,17 @@
 
 import json
 import os
+import re
 import tempfile
 from pathlib import Path
 
 from insung import InsungError
 from insung import prompts
+
+_WRITE_STRUCTURE_DROP_RE = re.compile(
+    r"\[[^\]]*\]|<[^>]+>|사진|QUOTE|H[234]|MAP|스티커|표지|인용구|소제목|별점|평점",
+    re.IGNORECASE,
+)
 
 CATEGORIES = (
     "voice",
@@ -306,11 +312,17 @@ def learn_persona(paths, name=None, dry_run=False, base=None, model=None, transp
     return data
 
 
-def fold(persona, categories):
+def fold(persona, categories, sanitize_structure=False):
     buckets = {}
     for index, item in enumerate(persona["items"]):
         category = item["category"]
         if category not in categories:
+            continue
+        if (
+            sanitize_structure
+            and category == "structure"
+            and _WRITE_STRUCTURE_DROP_RE.search(item["value"])
+        ):
             continue
         buckets.setdefault(category, []).append((index, item))
     lines = []
@@ -328,7 +340,9 @@ def fold(persona, categories):
 def prompt_for(persona, purpose):
     persona = validate(persona)
     if purpose == "write":
-        return prompts.writing_system(fold(persona, WRITE_CATEGORIES))
+        return prompts.writing_system(
+            fold(persona, WRITE_CATEGORIES, sanitize_structure=True)
+        )
     if purpose == "comment":
         return prompts.comment_system(fold(persona, COMMENT_CATEGORIES))
     if purpose == "reply":

@@ -1,6 +1,6 @@
 """Local persona toolkit for Korean blog drafts."""
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 
 class InsungError(Exception):
