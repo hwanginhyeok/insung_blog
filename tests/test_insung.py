@@ -336,6 +336,13 @@ class PersonaTests(unittest.TestCase):
         self.assertIn("사진", learned)
         self.assertIn("별점", learned)
 
+    def test_write_prompt_has_hashtag_rule(self):
+        writing = prompt_for(SAMPLE, "write")
+        self.assertIn("해시태그는 선택", writing)
+        self.assertIn("3~8개", writing)
+        self.assertIn("상황 태그", writing)
+        self.assertIn("평가 태그", writing)
+
     def test_write_prompt_drops_ending_custom_layout_rating_taste(self):
         persona = validate(
             {
@@ -1181,6 +1188,37 @@ class WriteCheckTests(unittest.TestCase):
             "taste_not_in_memo:느끼",
             self.base("느끼한 편입니다.", memo="느끼함이 있다")["errors"],
         )
+        self.assertIn("taste_not_in_memo:괜찮", self.base("괜찮더라구요.")["errors"])
+        self.assertNotIn(
+            "taste_not_in_memo:괜찮",
+            self.base("괜찮더라구요.", memo="괜찮은 곳")["errors"],
+        )
+
+    def test_v021_banned_phrases_and_memo_allowance(self):
+        phrases = (
+            "데이트",
+            "추천",
+            "한 번쯤",
+            "좋을 것 같",
+            "참고하면",
+            "커플",
+            "여자친구",
+            "남자친구",
+            "여친",
+            "남친",
+            "가족",
+            "아이와",
+            "애기",
+            "들러보",
+        )
+        for phrase in phrases:
+            with self.subTest(phrase=phrase):
+                bad = self.base("문장입니다. " + phrase + " 이야기입니다.")
+                self.assertIn("banned_phrase:" + phrase, bad["errors"])
+                allowed = self.base(
+                    "문장입니다. " + phrase + " 이야기입니다.", memo=phrase
+                )
+                self.assertNotIn("banned_phrase:" + phrase, allowed["errors"])
 
     def test_number_errors(self):
         self.assertIn("number_not_in_memo:5", self.base("5명이 왔습니다.")["errors"])
