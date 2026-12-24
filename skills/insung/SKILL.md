@@ -29,6 +29,8 @@ python3 -m insung reply --persona persona.json --comment "방문 댓글" --dry-r
 
 v0.2.1 adds banned opinion stems (`괜찮`) and situation/soft-recommendation phrases (`추천`, `데이트`, `커플`, `가족`, `한 번쯤`, `좋을 것 같`, `참고하면` etc.) unless they appear in the memo/topic. Hashtags are optional; if used, 3-8 tags only from memo/topic words, never invented situation tags (데이트/커플/가족/모임) or evaluation tags (맛집/인생/최고/가성비). Goal and ranges are unchanged.
 
+v0.2.2 adds banned review/evaluation phrases (`만족`, `알차`, `즐거웠`) and meta preview phrases (`남겨둘게`, `적어둘게`) unless they appear in the memo/topic. The writing prompt also forbids meta preview sentences such as "가게 정보를 남겨둘게요/적어둘게요".
+
 The writing prompt and deterministic check share one contract:
 
 - Markdown; first line `# 제목`, then body paragraphs separated by blank lines. Optional `##` headings only when the memo really has separate blocks.

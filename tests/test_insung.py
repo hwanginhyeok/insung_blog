@@ -32,7 +32,7 @@ from insung.persona import (
     prompt_for,
     validate,
 )
-from insung.prompts import BANNED_PHRASES, NICK_BAN
+from insung.prompts import BANNED_PHRASES, NICK_BAN, writing_system
 from insung.write_check import check_draft, extract_title, has_emoji
 
 GOOD_DRAFT = (
@@ -1219,6 +1219,38 @@ class WriteCheckTests(unittest.TestCase):
                     "문장입니다. " + phrase + " 이야기입니다.", memo=phrase
                 )
                 self.assertNotIn("banned_phrase:" + phrase, allowed["errors"])
+
+    def test_v022_banned_phrases_and_memo_allowance(self):
+        phrases = ("만족", "알차", "즐거웠", "남겨둘게", "적어둘게")
+        for phrase in phrases:
+            with self.subTest(phrase=phrase):
+                bad = self.base("문장입니다. " + phrase + " 이야기입니다.")
+                self.assertIn("banned_phrase:" + phrase, bad["errors"])
+                allowed = self.base(
+                    "문장입니다. " + phrase + " 이야기입니다.", memo=phrase
+                )
+                self.assertNotIn("banned_phrase:" + phrase, allowed["errors"])
+        drafts = (
+            "만족스러웠어요.",
+            "구성이 알차서 좋았습니다.",
+            "즐거웠습니다.",
+            "가게 정보도 함께 남겨둘게요.",
+            "다음에 또 적어둘게요.",
+        )
+        for sentence in drafts:
+            with self.subTest(sentence=sentence):
+                self.assertIn("banned_phrase:", " ".join(self.base(sentence)["errors"]))
+                memo_result = self.base(sentence, memo=sentence)
+                self.assertFalse(
+                    any(
+                        e.startswith("banned_phrase:") for e in memo_result["errors"]
+                    ),
+                    memo_result["errors"],
+                )
+        prompt = writing_system("페르소나")
+        self.assertIn("가게 정보를 남겨둘게요/적어둘게요", prompt)
+        for phrase in ("만족", "알차", "즐거웠", "남겨둘게", "적어둘게"):
+            self.assertIn(phrase, prompt)
 
     def test_number_errors(self):
         self.assertIn("number_not_in_memo:5", self.base("5명이 왔습니다.")["errors"])
